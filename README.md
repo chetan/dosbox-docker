@@ -188,9 +188,17 @@ Use `DOSBOX_VARIANT=x` to build [DOSBox-X 2026.12.01](https://github.com/joncamp
 docker build --build-arg DOSBOX_VARIANT=x -t dosbox-x:local .
 ```
 
+### DOSBox Staging variant
+
+Use `DOSBOX_VARIANT=staging` to install the official [DOSBox Staging 0.83.1](https://github.com/dosbox-staging/dosbox-staging/releases/tag/v0.83.1) Linux release. Upstream provides the release archive for `linux/amd64`. This variant uses the same desktop, `/config/dosbox.conf`, and `/dos` mount.
+
+```bash
+docker build --platform linux/amd64 --build-arg DOSBOX_VARIANT=staging -t dosbox-staging:local .
+```
+
 ### Direct VNC on the LAN
 
-For either locally built variant, set `VNC_LOCALHOST=no` and publish port `5900` to use a native VNC viewer:
+For any locally built variant, set `VNC_LOCALHOST=no` and publish port `5900` to use a native VNC viewer:
 
 ```bash
 docker run --rm -e VNC_LOCALHOST=no -p 5900:5900 dosbox-x:local

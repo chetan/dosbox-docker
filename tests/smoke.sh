@@ -14,7 +14,7 @@ trap cleanup EXIT
 DB_STATUS=0
 DB_VER="$(docker run --rm "$IMAGE" /usr/bin/dosbox --version 2>&1)" || DB_STATUS=$?
 echo "DOSBox: ${DB_VER}"
-printf "%s" "$DB_VER" | grep -qE "DOSBox(-X)? version"
+printf "%s" "$DB_VER" | grep -qE '^(DOSBox(-X)? version|dosbox-staging, version) '
 # DOSBox-X 2026.12.01 exits with status 1 after printing its version.
 if [ "$DB_STATUS" -ne 0 ]; then
   test "$DB_STATUS" -eq 1

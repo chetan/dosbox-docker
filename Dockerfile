@@ -5,6 +5,8 @@ ARG DOSBOX_VARIANT=classic
 ARG DOSBOX_VERSION=0.74.3
 ARG DOSBOX_X_VERSION=2026.12.01
 ARG DOSBOX_X_SHA256=992444184a171980e7d9b729a6446bacd1ad42003f0314c18587c1fabf6007fe
+ARG DOSBOX_STAGING_VERSION=0.83.1
+ARG DOSBOX_STAGING_SHA256=3c7c925e28a5c88ae9f9f1a315ad07d91176b135fbe5f6f240eeee148ed176b0
 ARG NOVNC_VERSION=1.7.0
 ARG NOVNC_SHA256=b1003a11b6e6e8d8f7f5e5586daae7f8ca651d8aee0aa155ff9ac841c48f52c6
 
@@ -39,7 +41,6 @@ RUN set -eux; \
 FROM ${DEBIAN_BASE} AS desktop-root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-ARG TARGETARCH
 ARG NOVNC_VERSION
 ARG NOVNC_SHA256
 ARG DEBIAN_FRONTEND=noninteractive
@@ -87,6 +88,27 @@ RUN apt-get install -y --no-install-recommends \
     && ln -s /usr/local/bin/dosbox-x /usr/bin/dosbox \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+FROM desktop-root AS staging-root
+ARG TARGETARCH
+ARG DOSBOX_STAGING_VERSION
+ARG DOSBOX_STAGING_SHA256
+
+RUN set -eux; \
+    if [ "$TARGETARCH" != "amd64" ]; then \
+      echo "DOSBox Staging publishes a Linux release for amd64 only; build with --platform linux/amd64." >&2; \
+      exit 1; \
+    fi; \
+    apt-get install -y --no-install-recommends xz-utils; \
+    release="v${DOSBOX_STAGING_VERSION}"; \
+    curl -fsSLo /tmp/dosbox-staging.tar.xz \
+      "https://github.com/dosbox-staging/dosbox-staging/releases/download/${release}/dosbox-staging-linux-x86_64-${release}.tar.xz"; \
+    echo "${DOSBOX_STAGING_SHA256}  /tmp/dosbox-staging.tar.xz" | sha256sum -c -; \
+    mkdir -p /opt/dosbox; \
+    tar -xJf /tmp/dosbox-staging.tar.xz --strip-components=1 -C /opt/dosbox; \
+    ln -s /opt/dosbox/dosbox /usr/bin/dosbox; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/* /tmp/dosbox-staging.tar.xz
 
 FROM ${DOSBOX_VARIANT}-root AS runtime-root
 
@@ -142,5 +164,13 @@ LABEL org.opencontainers.image.title="DOSBox-X Web Desktop (Debian 13)" \
       org.opencontainers.image.description="DOSBox-X desktop on Debian 13 with TigerVNC, noVNC, and HTTPS NGINX proxy." \
       org.opencontainers.image.version="${DOSBOX_X_VERSION}" \
       io.github.dgcosenza.dosbox.upstream_version="${DOSBOX_X_VERSION}"
+
+FROM runtime-base AS runtime-staging
+ARG DOSBOX_STAGING_VERSION
+ENV TITLE="DOSBox Staging"
+LABEL org.opencontainers.image.title="DOSBox Staging Web Desktop (Debian 13)" \
+      org.opencontainers.image.description="DOSBox Staging desktop on Debian 13 with TigerVNC, noVNC, and HTTPS NGINX proxy." \
+      org.opencontainers.image.version="${DOSBOX_STAGING_VERSION}" \
+      io.github.dgcosenza.dosbox.upstream_version="${DOSBOX_STAGING_VERSION}"
 
 FROM runtime-${DOSBOX_VARIANT} AS runtime
