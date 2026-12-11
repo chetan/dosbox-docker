@@ -137,8 +137,18 @@ volumes:
 | `TITLE` | `DOSBox` | Browser tab title in the noVNC web client. |
 | `TZ` | `Etc/UTC` | Container timezone. |
 | `VNC_LOCALHOST` | `yes` | Restrict TigerVNC to container loopback. Set to `no` to allow direct connections. |
+| `DOS_DRIVE_MOUNTS` | *(empty)* | Comma-separated extra drives. `D` maps to `/dos`; `E=/games` maps to an existing container directory. Use `A`, `B`, or `D`–`X`. |
 
 **Ports:** `3000/tcp` (HTTP noVNC), `3001/tcp` (HTTPS noVNC), `5900/tcp` (direct VNC). **Volumes:** `/config`, `/dos`. **User:** `abc` (`PUID:PGID`, default `1000:1000` via `setpriv`). **PID 1:** `tini`.
+
+The default `C:` drive still maps to `/dos`. Extra drives are mounted before the commands in `/config/dosbox.conf`, which stays unchanged. The mapping paths are inside the container:
+
+```bash
+docker run --rm \
+  -v dosfiles:/dos -v games:/games -v tools:/tools \
+  -e DOS_DRIVE_MOUNTS='D,E=/games,F=/tools' \
+  dosbox-staging:local
+```
 
 ## Healthcheck
 

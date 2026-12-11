@@ -15,6 +15,34 @@ TITLE="${TITLE:-DOSBox}"
 export HOME="/config"
 export DISPLAY
 
+mount_commands=()
+if [ -n "${DOS_DRIVE_MOUNTS:-}" ]; then
+  if [[ "$DOS_DRIVE_MOUNTS" == *$'\n'* || "$DOS_DRIVE_MOUNTS" == *$'\r'* ]]; then
+    printf 'DOS_DRIVE_MOUNTS must be a single comma-separated list.\n' >&2
+    exit 1
+  fi
+  IFS=, read -r -a drive_mappings <<< "$DOS_DRIVE_MOUNTS"
+  declare -A mapped_drives=()
+  for mapping in "${drive_mappings[@]}"; do
+    drive="${mapping%%=*}"
+    drive="${drive^^}"
+    mount_path=/dos
+    if [[ "$mapping" == *=* ]]; then
+      mount_path="${mapping#*=}"
+    fi
+    if [[ ! "$drive" =~ ^[ABD-X]$ || "$mount_path" != /* || "$mount_path" == *'"'* || ! -d "$mount_path" ]]; then
+      printf 'Invalid DOS_DRIVE_MOUNTS entry %q: use A, B, or D–X and an existing absolute container directory.\n' "$mapping" >&2
+      exit 1
+    fi
+    if [[ -n "${mapped_drives[$drive]:-}" ]]; then
+      printf 'DOS_DRIVE_MOUNTS lists drive %s more than once.\n' "$drive" >&2
+      exit 1
+    fi
+    mapped_drives[$drive]=1
+    mount_commands+=("mount $drive \"$mount_path\"")
+  done
+fi
+
 if [ "$(id -u)" -eq 0 ]; then
   if [ "$(id -g abc)" != "$PGID" ]; then
     groupmod -o -g "$PGID" abc
@@ -105,6 +133,13 @@ run_as_abc() {
   fi
 }
 
+dosbox_config=/config/dosbox.conf
+runtime_config="$dosbox_config"
+if [ "${#mount_commands[@]}" -gt 0 ]; then
+  # DOSBox-X can resolve relative settings against the config file's directory.
+  runtime_config="$(run_as_abc mktemp /config/.dosbox-runtime.XXXXXX.conf)"
+fi
+
 DISP_NUM="${DISPLAY#:}"
 rm -f "/tmp/.X${DISP_NUM}-lock" "/tmp/.X11-unix/X${DISP_NUM}"
 
@@ -130,11 +165,25 @@ WM_PID=$!
 
 (
   while true; do
-    if [ ! -f /config/dosbox.conf ]; then
-      printf '[sdl]\nusescancodes=false\n[autoexec]\nmount c /dos\nc:\n' > /config/dosbox.conf
-      chown abc:abc /config/dosbox.conf 2>/dev/null || true
+    if [ ! -f "$dosbox_config" ]; then
+      printf '[sdl]\nusescancodes=false\n[autoexec]\nmount c /dos\nc:\n' > "$dosbox_config"
+      chown abc:abc "$dosbox_config" 2>/dev/null || true
     fi
-    run_as_abc /usr/bin/dosbox -conf /config/dosbox.conf || true
+    if [ "$runtime_config" != "$dosbox_config" ]; then
+      # shellcheck disable=SC2016  # $0 is the current awk input line.
+      printf '%s\n' "${mount_commands[@]}" | run_as_abc awk '
+        FILENAME == "-" { mounts = mounts $0 "\n"; next }
+        { sub(/\r$/, ""); print }
+        !inserted && tolower($0) ~ /^[[:space:]]*\[autoexec\]/ {
+          printf "%s", mounts
+          inserted = 1
+        }
+        END {
+          if (!inserted) printf "\n[autoexec]\n%s", mounts
+        }
+      ' - "$dosbox_config" | run_as_abc tee "$runtime_config" >/dev/null
+    fi
+    run_as_abc /usr/bin/dosbox -conf "$runtime_config" || true
     sleep 2
   done
 ) &
@@ -150,6 +199,9 @@ NGINX_PID=$!
 shutdown_all() {
   kill -TERM "$APP_LOOP_PID" "$NGINX_PID" "$WS_PID" "$WM_PID" "$VNC_PID" 2>/dev/null || true
   wait "$NGINX_PID" "$WS_PID" "$VNC_PID" 2>/dev/null || true
+  if [ "$runtime_config" != "$dosbox_config" ]; then
+    run_as_abc rm -f "$runtime_config"
+  fi
 }
 trap shutdown_all TERM INT
 
