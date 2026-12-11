@@ -136,8 +136,9 @@ volumes:
 | `SCREEN_WIDTH` / `SCREEN_HEIGHT` | `1440` / `900` | Initial virtual display geometry (`AcceptSetDesktopSize=1` resizes dynamically). |
 | `TITLE` | `DOSBox` | Browser tab title in the noVNC web client. |
 | `TZ` | `Etc/UTC` | Container timezone. |
+| `VNC_LOCALHOST` | `yes` | Restrict TigerVNC to container loopback. Set to `no` to allow direct connections. |
 
-**Ports:** `3000/tcp` (HTTP noVNC), `3001/tcp` (HTTPS noVNC). **Volumes:** `/config`, `/dos`. **User:** `abc` (`PUID:PGID`, default `1000:1000` via `setpriv`). **PID 1:** `tini`.
+**Ports:** `3000/tcp` (HTTP noVNC), `3001/tcp` (HTTPS noVNC), `5900/tcp` (direct VNC). **Volumes:** `/config`, `/dos`. **User:** `abc` (`PUID:PGID`, default `1000:1000` via `setpriv`). **PID 1:** `tini`.
 
 ## Healthcheck
 
@@ -178,6 +179,24 @@ gh attestation verify oci://ghcr.io/dgcosenza/dosbox:latest --owner dgcosenza
 docker buildx build --platform linux/amd64 --load -t dgcosenza/dosbox:local .
 ./tests/smoke.sh dgcosenza/dosbox:local
 ```
+
+### DOSBox-X variant
+
+Use `DOSBOX_VARIANT=x` to build [DOSBox-X 2026.12.01](https://github.com/joncampbell123/dosbox-x/releases/tag/dosbox-x-v2026.12.01). It uses the same desktop, `/config/dosbox.conf`, and `/dos` mount as the default DOSBox image.
+
+```bash
+docker build --build-arg DOSBOX_VARIANT=x -t dosbox-x:local .
+```
+
+### Direct VNC on the LAN
+
+For either locally built variant, set `VNC_LOCALHOST=no` and publish port `5900` to use a native VNC viewer:
+
+```bash
+docker run --rm -e VNC_LOCALHOST=no -p 5900:5900 dosbox-x:local
+```
+
+Connect to the Docker host’s LAN IP on port `5900`. Direct VNC is unauthenticated; `PASSWORD` and `PASSWORD_FILE` apply only to the web interface.
 
 ## Update Policy
 

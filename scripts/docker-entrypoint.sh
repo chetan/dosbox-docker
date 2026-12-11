@@ -112,7 +112,7 @@ run_as_abc Xtigervnc "$DISPLAY" \
   -geometry "${SCREEN_WIDTH}x${SCREEN_HEIGHT}" \
   -depth "$SCREEN_DEPTH" \
   -rfbport 5900 \
-  -localhost \
+  "-localhost=${VNC_LOCALHOST:-yes}" \
   -SecurityTypes None \
   -AlwaysShared \
   -AcceptSetDesktopSize=1 &

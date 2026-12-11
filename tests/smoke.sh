@@ -13,7 +13,7 @@ trap cleanup EXIT
 
 DB_VER="$(docker run --rm "$IMAGE" /usr/bin/dosbox --version 2>&1)"
 echo "DOSBox: ${DB_VER}"
-printf "%s" "$DB_VER" | grep -q "DOSBox version"
+printf "%s" "$DB_VER" | grep -qE "DOSBox(-X)? version"
 
 docker volume create "$VOL" >/dev/null
 
