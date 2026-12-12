@@ -6,7 +6,7 @@ NAME="dosbox-ci-smoke-$$"
 VOL="dosbox-ci-vol-$$"
 
 cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -fv "$NAME" >/dev/null 2>&1 || true
   docker volume rm -f "$VOL" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -64,9 +64,39 @@ docker exec "$NAME" ps -eo user,comm | grep -qE '^abc[[:space:]]+Xtigervnc$'
 docker exec "$NAME" ps -eo user,comm | grep -qE '^abc[[:space:]]+openbox$'
 docker exec "$NAME" ps -eo user,comm | grep -qE '^abc[[:space:]]+nginx$'
 
+VNC_ADDRESS="$(docker exec "$NAME" ss -Hltn4 'sport = :5900' | awk '{print $4}')"
+test "$VNC_ADDRESS" = "127.0.0.1:5900"
+
 if docker exec "$NAME" sh -c "curl -sk -o /dev/null -w '%{http_code}' --max-time 3 https://127.0.0.1:59999/ | grep -qE '^(200|301|302|401)$'"; then
   echo "ERROR: healthcheck unexpectedly passed on closed port 59999" >&2
   exit 1
 fi
+
+SAVED_CONFIG="$(docker exec "$NAME" cat /config/dosbox.conf)"
+docker rm -fv "$NAME" >/dev/null
+docker run -d --name "$NAME" \
+  --security-opt no-new-privileges:true \
+  -v "${VOL}:/config" -v /games \
+  -e VNC_LOCALHOST=no -e DOS_DRIVE_MOUNTS=D,E=/games \
+  "$IMAGE"
+
+for _ in $(seq 1 15); do
+  if docker exec "$NAME" sh -c 'grep -qs "^mount E " /config/.dosbox-runtime.*.conf'; then
+    break
+  fi
+  sleep 1
+done
+
+docker exec "$NAME" python3 -c '
+import socket
+with socket.create_connection((socket.gethostname(), 5900), timeout=5) as conn:
+    with conn.makefile("rb") as stream:
+        assert stream.readline().startswith(b"RFB ")
+'
+
+EFFECTIVE_AUTOEXEC="$(docker exec "$NAME" sh -c 'sed -n "/^\[autoexec\]/,\$p" /config/.dosbox-runtime.*.conf')"
+EXPECTED_AUTOEXEC="$(printf '[autoexec]\nmount D "/dos"\nmount E "/games"\nmount c /dos\nc:\n')"
+test "$EFFECTIVE_AUTOEXEC" = "$EXPECTED_AUTOEXEC"
+test "$(docker exec "$NAME" cat /config/dosbox.conf)" = "$SAVED_CONFIG"
 
 echo "==> DOSBox smoke test PASSED."

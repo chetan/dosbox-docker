@@ -3,6 +3,12 @@
 All notable changes to this image are documented in this file.
 Maintainer: **Daniel G. Cosenza from FNX Labs**.
 
+## Unreleased
+
+- Add build options for DOSBox-X `2026.12.01` and DOSBox Staging `0.83.1`.
+- Add `VNC_LOCALHOST=no` to permit direct VNC connections on port `5900`.
+- Add `DOS_DRIVE_MOUNTS` to map more DOS drives to container directories.
+
 <!-- changelog:auto -->
 
 ## [0.74-3] — 2026-12-10
